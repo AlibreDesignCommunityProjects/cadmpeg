@@ -13,10 +13,14 @@ if (( test_unit )); then unit=${name}-lib-test; fi
 mkdir -p measurement
 printf '%q ' "$compiler" "${args[@]}" > "measurement/${unit}.args"
 printf '\n' >> "measurement/${unit}.args"
+if [[ ${PROFILE_IR_TEST_ONLY:-0} == 1 && $unit != cadmpeg_ir-lib-test ]]; then exec "$compiler" "${args[@]}"; fi
 if [[ $PROFILE_MODE == time ]]; then
   exec "$compiler" "${args[@]}" -Z time-passes 2> >(tee "measurement/${unit}.time" >&2)
 fi
 for ((i=0; i<${#args[@]}; i++)); do
   if [[ ${args[i]} == --emit=* ]]; then args[i]="${args[i]},llvm-ir"; fi
 done
-exec "$compiler" "${args[@]}"
+"$compiler" "${args[@]}"
+status=$?
+if [[ $unit == cadmpeg_ir-lib-test && $status == 0 ]]; then touch measurement/ir-test-complete; fi
+exit "$status"

@@ -17,11 +17,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [ir-test]
+        scope: [full-test]
         mode: [ir]
     env:
       PROFILE_MODE: ${{ matrix.mode }}
-      CI_FULL: ${{ matrix.scope == 'full' && 'true' || 'false' }}
+      PROFILE_IR_TEST_ONLY: 1
+      CI_FULL: 'true'
       CI_PACKAGES: '["cadmpeg","cadmpeg-codec-f3d","cadmpeg-registry"]'
       CI_CODEC_FEATURES: '["f3d"]'
     steps:
@@ -36,7 +37,16 @@ jobs:
           mkdir -p measurement
           { rustc --version --verbose; cargo --version; nproc; free -m; } > measurement/runner.txt
           export RUSTC_WRAPPER="$GITHUB_WORKSPACE/.github/ci-profile/rustc-wrapper.sh"
-          cargo test -p cadmpeg-ir --features examples --lib --no-run --timings
+          setsid python3 scripts/ci_cargo.py nextest run --bins --tests --no-run --timings &
+          build=$!
+          while kill -0 "$build" 2>/dev/null && [ ! -f measurement/ir-test-complete ]; do sleep 5; done
+          if [ -f measurement/ir-test-complete ]; then
+            kill -- -"$build" 2>/dev/null || true
+            wait "$build" || true
+          else
+            wait "$build"
+            exit 1
+          fi
       - name: Collect IR
         if: always() && matrix.mode == 'ir'
         shell: bash
