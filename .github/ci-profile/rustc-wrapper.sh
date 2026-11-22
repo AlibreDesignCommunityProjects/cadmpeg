@@ -22,5 +22,5 @@ for ((i=0; i<${#args[@]}; i++)); do
 done
 "$compiler" "${args[@]}"
 status=$?
-if [[ $unit == cadmpeg_ir-lib-test && $status == 0 ]]; then touch measurement/ir-test-complete; fi
+if [[ $unit == cadmpeg_ir-lib-test && $status == 0 ]]; then touch measurement/ir-test-complete; exit 42; fi
 exit "$status"

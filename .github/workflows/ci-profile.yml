@@ -37,16 +37,7 @@ jobs:
           mkdir -p measurement
           { rustc --version --verbose; cargo --version; nproc; free -m; } > measurement/runner.txt
           export RUSTC_WRAPPER="$GITHUB_WORKSPACE/.github/ci-profile/rustc-wrapper.sh"
-          setsid python3 scripts/ci_cargo.py nextest run --bins --tests --no-run --timings &
-          build=$!
-          while kill -0 "$build" 2>/dev/null && [ ! -f measurement/ir-test-complete ]; do sleep 5; done
-          if [ -f measurement/ir-test-complete ]; then
-            kill -- -"$build" 2>/dev/null || true
-            wait "$build" || true
-          else
-            wait "$build"
-            exit 1
-          fi
+          python3 scripts/ci_cargo.py nextest run --bins --tests --no-run --timings || test -f measurement/ir-test-complete
       - name: Collect IR
         if: always() && matrix.mode == 'ir'
         shell: bash
