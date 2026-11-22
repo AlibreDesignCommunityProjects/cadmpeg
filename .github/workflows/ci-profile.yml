@@ -1,0 +1,54 @@
+name: CI compiler profile
+on:
+  push:
+    branches: [ci-speed/profile]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_BUILD_JOBS: 2
+  RUSTC_BOOTSTRAP: 1
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [f3d, full]
+        mode: [time, ir]
+    env:
+      PROFILE_MODE: ${{ matrix.mode }}
+      CI_FULL: ${{ matrix.scope == 'full' && 'true' || 'false' }}
+      CI_PACKAGES: '["cadmpeg","cadmpeg-codec-f3d","cadmpeg-registry"]'
+      CI_CODEC_FEATURES: '["f3d"]'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/pinned-rust
+      - uses: taiki-e/install-action@v2.90.5
+        with:
+          tool: cargo-nextest
+      - name: Build CI targets with instrumented rustc
+        shell: bash
+        run: |
+          mkdir -p measurement
+          { rustc --version --verbose; cargo --version; nproc; free -m; } > measurement/runner.txt
+          export RUSTC_WRAPPER="$GITHUB_WORKSPACE/.github/ci-profile/rustc-wrapper.sh"
+          python3 scripts/ci_cargo.py nextest run --bins --tests --no-run --timings
+      - name: Collect IR
+        if: always() && matrix.mode == 'ir'
+        shell: bash
+        run: |
+          find target -name 'cadmpeg_ir*.ll' -o -name 'cadmpeg_codec_f3d*.ll' | sort > measurement/ir-files.txt
+          if [ -s measurement/ir-files.txt ]; then tar -czf measurement/llvm-ir.tar.gz -T measurement/ir-files.txt; fi
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: profile-${{ matrix.scope }}-${{ matrix.mode }}
+          path: |
+            measurement/
+            target/cargo-timings/*.html
+          retention-days: 7
